@@ -1,0 +1,24 @@
+# Secrets: a safety net on top of the per-folder .gitignore files
+.env
+service-account*.json
+*firebase-adminsdk*.json
+google-services.json
+*.jks
+*.keystore
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors and OS
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

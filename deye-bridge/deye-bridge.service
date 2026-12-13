@@ -1,0 +1,20 @@
+[Unit]
+Description=Deye inverter -> phone bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deye-bridge
+Group=deye-bridge
+EnvironmentFile=/opt/deye-bridge/.env
+ExecStart=/opt/deye-bridge/venv/bin/python /opt/deye-bridge/deye_bridge.py --env-file /opt/deye-bridge/.env
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

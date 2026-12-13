@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Grid Status</string>
+    <string name="widget_name">Grid status</string>
+    <string name="widget_description">Grid / battery status of the inverter</string>
+</resources>
