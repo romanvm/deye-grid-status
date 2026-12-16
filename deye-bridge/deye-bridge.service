@@ -1,20 +1,25 @@
+# User-level systemd unit. Install:
+#   mkdir -p ~/.config/systemd/user && cp deye-bridge.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now deye-bridge
+#   sudo loginctl enable-linger "$USER"   # start at boot, keep running after logout
+#
+# Paths assume the repository is cloned to ~/deye-grid-status (%h = your home directory)
+# with the venv in its root (.venv, created by `uv venv`). Edit them if yours differ.
+#
+# network-online.target is a system unit and isn't available to the user manager.
+# Without it the bridge may start before the network is up; it then fails to reach
+# the logger and retries on the next poll, so nothing extra is needed.
+
 [Unit]
 Description=Deye inverter -> phone bridge
-After=network-online.target
-Wants=network-online.target
 
 [Service]
 Type=simple
-User=deye-bridge
-Group=deye-bridge
-EnvironmentFile=/opt/deye-bridge/.env
-ExecStart=/opt/deye-bridge/venv/bin/python /opt/deye-bridge/deye_bridge.py --env-file /opt/deye-bridge/.env
+WorkingDirectory=%h/deye-grid-status/deye-bridge
+ExecStart=%h/deye-grid-status/.venv/bin/python %h/deye-grid-status/deye-bridge/deye_bridge.py --env-file %h/deye-grid-status/deye-bridge/.env
 Restart=always
 RestartSec=10
 NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target

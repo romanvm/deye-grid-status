@@ -23,63 +23,107 @@ Notifications fire only on *Grid lost* / *Grid restored*.
 
 ## 2. Bridge on a home Linux server
 
+### Get the bridge code
+
+The server only needs the bridge, so clone the repository without the Android app.
+This needs Git 2.25 or newer:
+
 ```bash
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin deye-bridge
-sudo mkdir -p /opt/deye-bridge
-sudo cp deye-bridge/deye_bridge.py deye-bridge/requirements.txt /opt/deye-bridge/
-sudo cp deye-bridge/.env.example /opt/deye-bridge/.env
-sudo cp ~/Downloads/<your-project>-firebase-adminsdk-xxxx.json /opt/deye-bridge/service-account.json
+cd ~
+git clone --filter=blob:none --sparse https://github.com/romanvm/deye-grid-status.git
+cd deye-grid-status
+git sparse-checkout set deye-bridge
+```
 
-sudo python3 -m venv /opt/deye-bridge/venv
-sudo /opt/deye-bridge/venv/bin/pip install -r /opt/deye-bridge/requirements.txt
+This checks out `deye-bridge/` and the few files in the repository root (README,
+LICENSE and so on), but not `android/`. `--filter=blob:none` also skips downloading
+the app's files.
 
-sudo nano /opt/deye-bridge/.env          # set DEYE_LOGGER_IP, DEYE_LOGGER_SERIAL, DEYE_HTTP_TOKEN
-sudo chown -R root:deye-bridge /opt/deye-bridge
-sudo chmod 640 /opt/deye-bridge/.env /opt/deye-bridge/service-account.json
+The bridge runs straight from this clone, as your own user, under a user-level
+systemd service. The steps below assume the clone is in `~/deye-grid-status`. If you
+put it somewhere else, change the paths in `deye-bridge/deye-bridge.service`. The
+bridge finds `.env` and `service-account.json` next to `deye_bridge.py` on its own.
+
+### Install
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if you don't
+have it. It goes into `~/.local/bin`:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Create the venv and install the dependencies:
+
+```bash
+cd ~/deye-grid-status
+uv venv --python 3.12                          # .venv in the repository root; uv downloads
+                                               # Python 3.12 if it isn't installed
+uv pip install -r deye-bridge/requirements.txt
+```
+
+Add the config and the Firebase key. Both files are gitignored:
+
+```bash
+cp deye-bridge/.env.example deye-bridge/.env
+cp ~/Downloads/<your-project>-firebase-adminsdk-xxxx.json deye-bridge/service-account.json
+nano deye-bridge/.env          # set DEYE_LOGGER_IP, DEYE_LOGGER_SERIAL, DEYE_HTTP_TOKEN
+chmod 600 deye-bridge/.env deye-bridge/service-account.json
 ```
 
 Try it in the foreground first:
 
 ```bash
-sudo -u deye-bridge /opt/deye-bridge/venv/bin/python /opt/deye-bridge/deye_bridge.py \
-     --env-file /opt/deye-bridge/.env -v
+uv run python deye-bridge/deye_bridge.py -v      # reads deye-bridge/.env by default
 curl -H "Authorization: Bearer <token>" http://localhost:8080/status
 ```
 
-Then install it as a service:
+Then install it as a user service:
 
 ```bash
-sudo cp deye-bridge/deye-bridge.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now deye-bridge
-journalctl -u deye-bridge -f
+mkdir -p ~/.config/systemd/user
+cp deye-bridge/deye-bridge.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now deye-bridge
+sudo loginctl enable-linger "$USER"   # start at boot and keep running after you log out
+journalctl --user -u deye-bridge -f
 ```
+
+Without `enable-linger`, the service only runs while you're logged in, so a reboot
+during a power cut would leave it stopped. The service runs the venv's Python
+directly, so it doesn't need `uv` on its `PATH`.
+
+If `journalctl --user` shows nothing, your system doesn't keep a separate journal per
+user (often the case when the journal isn't stored on disk). Use
+`journalctl --user-unit deye-bridge -f` instead. It may need `sudo`.
 
 All settings live in `.env` (see `.env.example` for the full list). Only
 `DEYE_LOGGER_IP` and `DEYE_LOGGER_SERIAL` are required. Without a service
 account file, set `DEYE_FCM_ENABLED=false` to run with `/status` only.
-After editing `.env`: `sudo systemctl restart deye-bridge`.
+After editing `.env`: `systemctl --user restart deye-bridge`.
 
 ### Updating the bridge
 
-Copy both the script and `requirements.txt`, and reinstall the dependencies
-before restarting. New releases can add packages (for example `python-dotenv`),
-and the service won't start if one is missing.
+Pull, then reinstall the dependencies before restarting. New releases can add
+packages (for example `python-dotenv`), and the service won't start if one is missing.
 
 ```bash
-sudo cp deye-bridge/deye_bridge.py deye-bridge/requirements.txt /opt/deye-bridge/
-sudo /opt/deye-bridge/venv/bin/pip install -r /opt/deye-bridge/requirements.txt
-sudo systemctl restart deye-bridge
-journalctl -u deye-bridge -f
+cd ~/deye-grid-status && git pull
+uv pip install -r deye-bridge/requirements.txt
+systemctl --user restart deye-bridge
+journalctl --user -u deye-bridge -f
 ```
+
+If `deye-bridge.service` changed in the update, copy it to `~/.config/systemd/user/`
+again and run `systemctl --user daemon-reload` before restarting.
 
 Tests need the dependencies from `requirements.txt` installed. For local
 development, use a venv in the repository root:
 
 ```bash
 # from the repository root
-python3 -m venv .venv && .venv/bin/python -m pip install -r deye-bridge/requirements.txt
-cd deye-bridge && ../.venv/bin/python -m unittest test_bridge.py
+uv venv --python 3.12 && uv pip install -r deye-bridge/requirements.txt
+cd deye-bridge && uv run python -m unittest test_bridge.py
 ```
 
 ## 3. Android app

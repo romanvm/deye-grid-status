@@ -4,8 +4,10 @@ import os
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 import deye_bridge as b
 
@@ -18,11 +20,11 @@ def r(relay=1, volts=230.0, batt=0, soc=80):
 
 class ClassifyTest(unittest.TestCase):
     def test_states(self):
-        self.assertEqual(b.classify(r(batt=-2078), CFG), b.GRID_CHARGING)  # Roman's real reading
-        self.assertEqual(b.classify(r(batt=-20), CFG), b.GRID)
-        self.assertEqual(b.classify(r(batt=300), CFG), b.GRID)
-        self.assertEqual(b.classify(r(relay=0, batt=800), CFG), b.BATTERY)
-        self.assertEqual(b.classify(r(relay=1, volts=0.0), CFG), b.BATTERY)
+        self.assertEqual(b.classify(r(batt=-2078), CFG), b.State.GRID_CHARGING)  # Roman's real reading
+        self.assertEqual(b.classify(r(batt=-20), CFG), b.State.GRID)
+        self.assertEqual(b.classify(r(batt=300), CFG), b.State.GRID)
+        self.assertEqual(b.classify(r(relay=0, batt=800), CFG), b.State.BATTERY)
+        self.assertEqual(b.classify(r(relay=1, volts=0.0), CFG), b.State.BATTERY)
 
     def test_signed(self):
         self.assertEqual(b.to_signed16(65536 - 2078), -2078)
@@ -32,15 +34,15 @@ class ClassifyTest(unittest.TestCase):
 class TrackerTest(unittest.TestCase):
     def test_first_reading_commits_immediately(self):
         t = b.StateTracker(CFG)
-        self.assertEqual(t.update(r(batt=-2000), 0), (b.UNKNOWN, b.GRID_CHARGING))
+        self.assertEqual(t.update(r(batt=-2000), 0), (b.State.UNKNOWN, b.State.GRID_CHARGING))
 
     def test_grid_loss_debounced(self):
         t = b.StateTracker(CFG)
         t.update(r(), 0)
         self.assertIsNone(t.update(r(relay=0), 5))
         self.assertIsNone(t.update(r(relay=0), 10))       # 5 s so far
-        self.assertEqual(t.update(r(relay=0), 15), (b.GRID, b.BATTERY))
-        self.assertEqual(b.grid_event(b.GRID, b.BATTERY), "lost")
+        self.assertEqual(t.update(r(relay=0), 15), (b.State.GRID, b.State.BATTERY))
+        self.assertEqual(b.grid_event(b.State.GRID, b.State.BATTERY), "lost")
 
     def test_flicker_ignored(self):
         t = b.StateTracker(CFG)
@@ -48,24 +50,24 @@ class TrackerTest(unittest.TestCase):
         self.assertIsNone(t.update(r(relay=0), 5))
         self.assertIsNone(t.update(r(), 10))
         self.assertIsNone(t.update(r(relay=0), 20))
-        self.assertEqual(t.snapshot().state, b.GRID)
+        self.assertEqual(t.snapshot().state, b.State.GRID)
 
     def test_charging_uses_longer_debounce(self):
         t = b.StateTracker(CFG)
         t.update(r(), 0)
         self.assertIsNone(t.update(r(batt=-1000), 5))
         self.assertIsNone(t.update(r(batt=-1000), 40))
-        self.assertEqual(t.update(r(batt=-1000), 65), (b.GRID, b.GRID_CHARGING))
-        self.assertEqual(b.grid_event(b.GRID, b.GRID_CHARGING), "")
+        self.assertEqual(t.update(r(batt=-1000), 65), (b.State.GRID, b.State.GRID_CHARGING))
+        self.assertEqual(b.grid_event(b.State.GRID, b.State.GRID_CHARGING), "")
 
     def test_offline_then_back(self):
         t = b.StateTracker(CFG)
         t.update(r(), 0)
         self.assertIsNone(t.update(None, 30))
-        self.assertEqual(t.update(None, 95), (b.GRID, b.UNKNOWN))
+        self.assertEqual(t.update(None, 95), (b.State.GRID, b.State.UNKNOWN))
         self.assertFalse(t.snapshot().online)
-        self.assertEqual(t.update(r(), 100), (b.UNKNOWN, b.GRID))
-        self.assertEqual(b.grid_event(b.UNKNOWN, b.GRID), "")
+        self.assertEqual(t.update(r(), 100), (b.State.UNKNOWN, b.State.GRID))
+        self.assertEqual(b.grid_event(b.State.UNKNOWN, b.State.GRID), "")
 
 
 class HttpTest(unittest.TestCase):
@@ -96,6 +98,14 @@ class EnvTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             b.Config.from_env({"DEYE_LOGGER_IP": "1.2.3.4"})
 
+    def test_service_account_default_next_to_script(self):
+        required = {"DEYE_LOGGER_IP": "1.2.3.4", "DEYE_LOGGER_SERIAL": "1"}
+        script_dir = Path(b.__file__).resolve().parent
+        self.assertEqual(b.Config.from_env(required).fcm_service_account,
+                         script_dir / "service-account.json")
+        c = b.Config.from_env(dict(required, DEYE_FCM_SERVICE_ACCOUNT="/srv/key.json"))
+        self.assertEqual(c.fcm_service_account, Path("/srv/key.json"))
+
     def test_dotenv_file(self):
         with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as fh:
             fh.write('# c\nDEYE_T_A=1.2.3.4\nexport DEYE_T_B="27 1"\nDEYE_T_C=5 # note\n')
@@ -116,6 +126,7 @@ class FcmTest(unittest.TestCase):
         data, imp, _ = s.q.get_nowait()
         self.assertTrue(all(isinstance(v, str) for v in data.values()))
         self.assertEqual(data["grid_event"], "lost")
+        self.assertEqual(data["state"], "grid")  # StrEnum goes out as its plain value
         self.assertEqual(data["online"], "True")
 
 
