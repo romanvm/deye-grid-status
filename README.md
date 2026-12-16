@@ -86,15 +86,28 @@ cd deye-bridge && ../.venv/bin/python -m unittest test_bridge.py
 
 ### Build requirements
 
-- **JDK 17 or 21.** The Gradle wrapper (8.14.3) can't run on Java 25 or newer.
-  Android Studio comes with a suitable JDK. For command-line builds, set
-  `JAVA_HOME` to a JDK 17/21 if your default `java` is newer.
-- **Android SDK** with **Platform 35** (`compileSdk = 35`) and Build-Tools.
-  Android Studio installs these into `~/Android/Sdk`. Without Studio, install the
-  command-line tools and run
-  `sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"`.
-  Then put `sdk.dir=/path/to/Android/Sdk` in `android/local.properties`, or set
-  `ANDROID_HOME`.
+- **JDK 17 installed** (for example `sudo apt install openjdk-17-jdk`). It doesn't
+  have to be your default `java`, and you don't need to set `JAVA_HOME`:
+  `android/gradle/gradle-daemon-jvm.properties` makes Gradle find JDK 17 on its own
+  and run the build on it. This matters because the Gradle wrapper (8.14.3) can't
+  run builds on Java 25 or newer.
+- **Android SDK** with **Platform 35** (`compileSdk = 35`) and **Build-Tools 35**.
+  Android Studio installs these into `~/Android/Sdk`. Without Studio:
+  1. Download the "Command line tools only" zip from
+     https://developer.android.com/studio and unzip it so the files end up in
+     `~/Android/Sdk/cmdline-tools/latest/` (the `latest` folder name is required).
+  2. Add `~/Android/Sdk/cmdline-tools/latest/bin` to your `PATH` and install the
+     packages:
+     ```bash
+     android sdk install build-tools/35.0.0 platforms/android-35 platform-tools
+     ```
+     `platform-tools` provides `adb`. You only need it to install the APK or read
+     logs over USB, not to build.
+     Older command-line tools don't include `android`. With those, use
+     `sdkmanager --licenses` and then
+     `sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"`.
+  3. Set `ANDROID_HOME=~/Android/Sdk`, or put `sdk.dir=/path/to/Android/Sdk` in
+     `android/local.properties`.
 - **`android/app/google-services.json`** from step 1. The build fails without it.
 - **Internet access on the first build.** The wrapper downloads Gradle and all
   dependencies. You don't need to install Gradle or Kotlin yourself.
@@ -104,7 +117,8 @@ cd deye-bridge && ../.venv/bin/python -m unittest test_bridge.py
 1. Make sure your `google-services.json` is in `android/app/`.
 2. Open the `android/` folder in Android Studio and let Gradle sync.
 3. **Run** on your phone, or **Build → Build APK(s)**.
-   CLI: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk`
+   CLI: `make build-android-app` from the repository root (or `./gradlew assembleRelease`
+   in `android/`) → `android/app/build/outputs/apk/release/app-release.apk`
    (signed with the debug key, fine for personal installs).
 4. Allow notifications when asked.
 5. Long-press the home screen → Widgets → **Grid Status**.

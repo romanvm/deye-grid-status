@@ -52,6 +52,9 @@ cd deye-bridge && ../.venv/bin/python -m unittest -v test_bridge.py
 cd deye-bridge && ../.venv/bin/python deye_bridge.py --env-file .env -v   # run locally (needs DEYE_LOGGER_IP/SERIAL)
 
 # Android (needs app/google-services.json from the Firebase console)
+# Gradle runs on JDK 17 via android/gradle/gradle-daemon-jvm.properties; JAVA_HOME is not needed
+# (the default java may be 25, which Gradle 8.14 can't build on).
+make build-android-app                         # = cd android && ./gradlew assembleRelease
 cd android && ./gradlew assembleDebug
 cd android && ./gradlew assembleRelease        # signed with the debug key on purpose (personal use)
 ```
