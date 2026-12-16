@@ -73,15 +73,33 @@ sudo systemctl restart deye-bridge
 journalctl -u deye-bridge -f
 ```
 
-Tests need the dependencies from `requirements.txt` installed:
+Tests need the dependencies from `requirements.txt` installed. For local
+development, use a venv in the repository root:
 
 ```bash
-cd deye-bridge
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m unittest test_bridge.py
+# from the repository root
+python3 -m venv .venv && .venv/bin/python -m pip install -r deye-bridge/requirements.txt
+cd deye-bridge && ../.venv/bin/python -m unittest test_bridge.py
 ```
 
 ## 3. Android app
+
+### Build requirements
+
+- **JDK 17 or 21.** The Gradle wrapper (8.14.3) can't run on Java 25 or newer.
+  Android Studio comes with a suitable JDK. For command-line builds, set
+  `JAVA_HOME` to a JDK 17/21 if your default `java` is newer.
+- **Android SDK** with **Platform 35** (`compileSdk = 35`) and Build-Tools.
+  Android Studio installs these into `~/Android/Sdk`. Without Studio, install the
+  command-line tools and run
+  `sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"`.
+  Then put `sdk.dir=/path/to/Android/Sdk` in `android/local.properties`, or set
+  `ANDROID_HOME`.
+- **`android/app/google-services.json`** from step 1. The build fails without it.
+- **Internet access on the first build.** The wrapper downloads Gradle and all
+  dependencies. You don't need to install Gradle or Kotlin yourself.
+
+### Build and install
 
 1. Make sure your `google-services.json` is in `android/app/`.
 2. Open the `android/` folder in Android Studio and let Gradle sync.

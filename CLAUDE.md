@@ -46,10 +46,10 @@ README.md               human setup guide (Firebase, server install, app build)
 ## Commands
 
 ```bash
-# Bridge (deps are needed even for the tests; venv in deye-bridge/.venv, gitignored)
-cd deye-bridge && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # once
-cd deye-bridge && .venv/bin/python -m unittest -v test_bridge.py
-cd deye-bridge && .venv/bin/python deye_bridge.py --env-file .env -v   # run locally (needs DEYE_LOGGER_IP/SERIAL)
+# Bridge (deps are needed even for the tests; venv in the repo root .venv, gitignored)
+python3 -m venv .venv && .venv/bin/python -m pip install -r deye-bridge/requirements.txt   # once, from repo root
+cd deye-bridge && ../.venv/bin/python -m unittest -v test_bridge.py
+cd deye-bridge && ../.venv/bin/python deye_bridge.py --env-file .env -v   # run locally (needs DEYE_LOGGER_IP/SERIAL)
 
 # Android (needs app/google-services.json from the Firebase console)
 cd android && ./gradlew assembleDebug
